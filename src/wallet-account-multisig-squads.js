@@ -1239,13 +1239,26 @@ export default class WalletAccountMultisigSquads extends WalletAccountReadOnlyMu
     }
   }
 
-  /** @private */
-  async _resolveExecutionAccounts (transaction, vaultPda) {
-    const { message } = transaction
-    const signedForByProgram = new Set([
+  /**
+   * The signatures Squads supplies itself when it executes a vault transaction: the vault's,
+   * and those of the ephemeral signers the transaction declares.
+   *
+   * @private
+   * @param {Object} transaction - The decoded vault transaction account.
+   * @param {Address} vaultPda - The vault the transaction executes from.
+   * @returns {Set<Address>} The addresses the program signs for.
+   */
+  _getProgramSigners (transaction, vaultPda) {
+    return new Set([
       vaultPda,
       ...this._getEphemeralSignerPdas(transaction.address, transaction.ephemeralSignerCount)
     ])
+  }
+
+  /** @private */
+  async _resolveExecutionAccounts (transaction, vaultPda) {
+    const { message } = transaction
+    const signedForByProgram = this._getProgramSigners(transaction, vaultPda)
     const lookups = message.addressTableLookups
     const accounts = lookups.map((lookup) => ({
       address: address(lookup.accountKey),
