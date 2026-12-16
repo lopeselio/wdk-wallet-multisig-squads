@@ -1255,10 +1255,39 @@ export default class WalletAccountMultisigSquads extends WalletAccountReadOnlyMu
     ])
   }
 
-  /** @private */
-  async _resolveExecutionAccounts (transaction, vaultPda) {
+  /**
+   * Refuses a stored message that needs a signature Squads does not supply.
+   *
+   * Squads stores a vault transaction's message without checking its signer flags, and at
+   * execution accepts any signer the message names as long as it signed the outer transaction.
+   * Whoever signs the execution would lend their signature to such a message, so the account
+   * never builds one.
+   *
+   * @private
+   * @param {Object} transaction - The decoded vault transaction account.
+   * @param {Address} vaultPda - The vault the transaction executes from.
+   * @returns {void}
+   * @throws {ValueError} Every signer the message names must be the vault or one of its ephemeral signers.
+   */
+  _requireProgramSignedMessage (transaction, vaultPda) {
     const { message } = transaction
     const signedForByProgram = this._getProgramSigners(transaction, vaultPda)
+    const outside = message.accountKeys
+      .slice(0, message.numSigners)
+      .filter((key) => !signedForByProgram.has(key))
+
+    if (outside.length) {
+      throw new ValueError(
+        `The transaction ${transaction.address} needs ${outside.join(', ')} to sign, which neither the vault ${vaultPda} nor its ephemeral signers can do, so executing it would spend the signature of whoever executes it rather than the vault's.`
+      )
+    }
+  }
+
+  /** @private */
+  async _resolveExecutionAccounts (transaction, vaultPda) {
+    this._requireProgramSignedMessage(transaction, vaultPda)
+
+    const { message } = transaction
     const lookups = message.addressTableLookups
     const accounts = lookups.map((lookup) => ({
       address: address(lookup.accountKey),
@@ -1268,12 +1297,8 @@ export default class WalletAccountMultisigSquads extends WalletAccountReadOnlyMu
     message.accountKeys.forEach((key, i) => {
       const writable = i < message.numWritableSigners ||
         (i >= message.numSigners && i - message.numSigners < message.numWritableNonSigners)
-      const signer = i < message.numSigners && !signedForByProgram.has(key)
-      const role = signer
-        ? (writable ? AccountRole.WRITABLE_SIGNER : AccountRole.READONLY_SIGNER)
-        : (writable ? AccountRole.WRITABLE : AccountRole.READONLY)
-
-      accounts.push({ address: address(key), role })
+      // Every signer is the vault or an ephemeral signer, which the program signs for.
+      accounts.push({ address: address(key), role: writable ? AccountRole.WRITABLE : AccountRole.READONLY })
     })
 
     if (!lookups.length) {

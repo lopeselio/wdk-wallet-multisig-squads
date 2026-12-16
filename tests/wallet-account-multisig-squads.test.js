@@ -195,7 +195,7 @@ function proposalAccountValue ({ status = 1, approved = [], rejected = [], times
  * @returns {Object} An account value.
  */
 function vaultTransactionAccountValue ({
-  accountKeys = [TEST_SIGNER, OTHER_MEMBER, SYSTEM_PROGRAM],
+  accountKeys = [TEST_VAULT_PDA, OTHER_MEMBER, SYSTEM_PROGRAM],
   vaultIndex = 0,
   ephemeralSignerCount = 0,
   lookupTable = null
@@ -1542,6 +1542,19 @@ describe('WalletAccountMultisigSquads', () => {
         expect(result.status).toBe('executed')
       })
 
+      it('refuses to execute a stored message that needs the member to sign, and casts no vote', async () => {
+        const { account, sendTransaction } = await autoExecutingAccount({
+          transaction: vaultTransactionAccountValue({
+            accountKeys: [TEST_SIGNER, OTHER_MEMBER, SYSTEM_PROGRAM]
+          })
+        })
+
+        await expect(account.approveProposal(3, { autoExecute: true })).rejects.toThrow(
+          new RegExp(`needs ${TEST_SIGNER} to sign`)
+        )
+        expect(sendTransaction).not.toHaveBeenCalled()
+      })
+
       it('reads the transaction and the clock alongside the proposal', async () => {
         const { account, rpc } = await autoExecutingAccount()
 
@@ -2633,21 +2646,47 @@ describe('WalletAccountMultisigSquads', () => {
     })
 
     it('appends the message accounts and de-signs the vault', async () => {
-      const { account, sendTransaction } = await executingAccount({
-        transaction: vaultTransactionAccountValue({
-          accountKeys: [TEST_SIGNER, OTHER_MEMBER, SYSTEM_PROGRAM]
-        })
-      })
+      const { account, sendTransaction } = await executingAccount()
 
       await account.executeProposal(3)
 
       const [{ instructions }] = sendTransaction.mock.calls[0]
       const remaining = instructions[0].accounts.slice(4)
 
-      // The first key is the message's writable signer, and it is not TEST_SIGNER's vault,
-      // so it keeps its signer flag; the second is a writable non-signer; the third readonly.
-      expect(remaining.map((a) => a.address)).toEqual([TEST_SIGNER, OTHER_MEMBER, SYSTEM_PROGRAM])
-      expect(remaining.map((a) => a.role)).toEqual([3, 1, 0])
+      // The first key is the message's writable signer, the vault, which the program signs
+      // for; the second is a writable non-signer; the third readonly.
+      expect(remaining.map((a) => a.address)).toEqual([TEST_VAULT_PDA, OTHER_MEMBER, SYSTEM_PROGRAM])
+      expect(remaining.map((a) => a.role)).toEqual([1, 1, 0])
+    })
+
+    it('refuses a stored message that needs the executing member to sign', async () => {
+      // Squads stores a message without checking its signer flags, and at execution takes the
+      // member's signature on the outer transaction for it: this one would spend from the member.
+      const { account, sendTransaction } = await executingAccount({
+        transaction: vaultTransactionAccountValue({
+          accountKeys: [TEST_SIGNER, OTHER_MEMBER, SYSTEM_PROGRAM]
+        })
+      })
+
+      await expect(account.executeProposal(3)).rejects.toThrow(
+        new ValueError(
+          `The transaction ${TEST_TRANSACTION_PDA_3} needs ${TEST_SIGNER} to sign, which neither the vault ${TEST_VAULT_PDA} nor its ephemeral signers can do, so executing it would spend the signature of whoever executes it rather than the vault's.`
+        )
+      )
+      expect(sendTransaction).not.toHaveBeenCalled()
+    })
+
+    it('refuses a stored message that needs any other outside signer', async () => {
+      const { account, sendTransaction } = await executingAccount({
+        transaction: vaultTransactionAccountValue({
+          accountKeys: [THIRD_MEMBER, OTHER_MEMBER, SYSTEM_PROGRAM]
+        })
+      })
+
+      await expect(account.executeProposal(3)).rejects.toThrow(
+        new RegExp(`needs ${THIRD_MEMBER} to sign`)
+      )
+      expect(sendTransaction).not.toHaveBeenCalled()
     })
 
     it('strips the signer flag from the vault itself', async () => {
