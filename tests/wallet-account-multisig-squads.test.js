@@ -59,6 +59,7 @@ const DERIVED_MULTISIG_PDA = '7jmBsJmAV5aAwEQkw3AybYgTMHVUzbWgWMGvyMjhSEDQ'
 // PDAs of TEST_MULTISIG_PDA, from the SDK's `getProposalPda` / `getSpendingLimitPda` rather
 // than from the code under test, so a broken derivation fails instead of cancelling out.
 const TEST_PROPOSAL_PDA_3 = 'E5EgUq6vmcx2ZorjGvtmdatZwNXLcA7V55ZuFUPursRx'
+const TEST_TRANSACTION_PDA_3 = '5PzeP4ZwkPPmZiYC98mZFzWnfcNxSCEudToHCzB9kXDG'
 const TEST_PROPOSAL_PDA_4 = 'DNhyRfBQP5MAJEJ6Cr97DVbJgmoHcVWFpYKxZawXquP9'
 const TEST_VAULT_PDA = '6soQChwEoXXbAo17wNPdfLFaxzrAjiAxPif9nbJkDXCm'
 
@@ -1463,7 +1464,6 @@ describe('WalletAccountMultisigSquads', () => {
     })
 
     describe('autoExecute', () => {
-      const TEST_TRANSACTION_PDA_3 = '5PzeP4ZwkPPmZiYC98mZFzWnfcNxSCEudToHCzB9kXDG'
       const CLOCK_SYSVAR = 'SysvarC1ock11111111111111111111111111111111'
       const VAULT_EXECUTE_DISCRIMINATOR = [194, 8, 161, 87, 153, 164, 25, 171]
       const CONFIG_EXECUTE_DISCRIMINATOR = [114, 146, 244, 189, 252, 140, 36, 40]
@@ -2566,7 +2566,6 @@ describe('WalletAccountMultisigSquads', () => {
   describe('executeProposal', () => {
     // The other three accounts the execute path reads alongside the multisig, and the spending
     // limit one config action names. All program-derived from TEST_MULTISIG_PDA.
-    const TEST_TRANSACTION_PDA_3 = '5PzeP4ZwkPPmZiYC98mZFzWnfcNxSCEudToHCzB9kXDG'
     const TEST_SPENDING_LIMIT_PDA = '65Du8F3pZott4itHLd1LU2MtnaFaogmdQ4Gvnz9b4EUR'
     const CLOCK_SYSVAR = 'SysvarC1ock11111111111111111111111111111111'
 
